@@ -1,0 +1,48 @@
+services:
+  aggregator:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: uts-aggregator:latest
+    container_name: uts-aggregator
+    ports:
+      - "8080:8080"
+    volumes:
+      - aggregator_data:/app/data
+    environment:
+      DEDUP_DB_PATH: /app/data/dedup.db
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8080/stats')",
+        ]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 10
+    restart: unless-stopped
+
+  publisher:
+    build:
+      context: .
+      dockerfile: publisher/Dockerfile
+    image: uts-publisher:latest
+    container_name: uts-publisher
+    environment:
+      AGGREGATOR_URL: http://aggregator:8080
+    depends_on:
+      aggregator:
+        condition: service_healthy
+    restart: "no"
+    command: ["python", "-m", "publisher.publisher"]
+
+volumes:
+  aggregator_data:
+    driver: local
+
+networks:
+  default:
+    driver: bridge
